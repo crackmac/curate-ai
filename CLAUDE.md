@@ -95,6 +95,7 @@ Note: `runMigrations()` (`src/lib/db/migrate.ts`) applies the Drizzle migrations
 | `INTERNAL_URL` | No (default `http://localhost:3000`) | Base URL for scheduler self-calls |
 | `YOUTUBE_API_KEY` | For YouTube source | YouTube Data API access |
 | `REDDIT_USER_AGENT` | No | User-Agent header for Reddit `.rss` requests |
+| `NEXT_PUBLIC_GA_MEASUREMENT_ID` | No | Public GA4 measurement ID (`G-…`). **Build-time inlined** (NEXT_PUBLIC\*); set in `fly.toml [env]`, and changing it requires a rebuild/redeploy. Empty/unset → no consent banner, no chip, no GA scripts. When set, GA loads only after the visitor accepts the consent banner (`src/components/GaConsentGate.tsx`); not a secret. |
 
 ## Agent skills
 
