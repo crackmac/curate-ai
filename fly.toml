@@ -10,6 +10,10 @@ primary_region = "lax"
   PORT = "3000"
   OLLAMA_URL = "https://ollama.com"
   OLLAMA_MODEL = "glm-5.2:cloud"
+  # Public GA4 measurement ID — inlined into the client bundle at BUILD time
+  # (NEXT_PUBLIC_*), so it must stay in [env] which Fly exposes to the build.
+  # Empty/unset disables analytics: no banner, no chip, no GA scripts.
+  NEXT_PUBLIC_GA_MEASUREMENT_ID = "G-5KYDSKFV4J"
 
 [http_service]
   internal_port = 3000
