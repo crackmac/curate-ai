@@ -73,7 +73,9 @@ describe("admin session token", () => {
     ["zero expiry", `v1.0.${SIGNATURE}`],
     ["non-hex signature", `v1.${EXPIRY}.zzzz`],
     ["short signature", `v1.${EXPIRY}.ab`],
+    ["missing signature (future expiry)", `v1.${EXPIRY}`],
   ])("rejects a malformed token (%s)", (_label, token) => {
+    expect(() => verifyAdminToken(token, key, NOW)).not.toThrow();
     expect(verifyAdminToken(token, key, NOW)).toBe(false);
   });
 

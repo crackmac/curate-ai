@@ -70,6 +70,7 @@ export function verifyAdminToken(
 
   const expiresAt = Number(expiresAtText);
   if (!Number.isSafeInteger(expiresAt)) return false;
+  if (typeof signature !== "string") return false;
 
   const supplied = Buffer.from(signature, "hex");
   const expected = Buffer.from(tokenSignature(key, expiresAt), "hex");
