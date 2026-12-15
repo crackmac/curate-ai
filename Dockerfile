@@ -19,7 +19,6 @@ ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 ENV DATABASE_PATH=/data/curate.db
-ENV INTERNAL_URL=http://localhost:3000
 
 RUN mkdir -p /data
 
