@@ -27,12 +27,54 @@ interface YouTubeVideoItem {
   };
 }
 
+const MAX_ATTEMPTS = 3;
+const RETRY_BASE_DELAY_MS = 2_000;
+// Serial Ingest Run: never let one server-supplied wait stall every later Source.
+const MAX_RETRY_DELAY_MS = 30_000;
+
+/**
+ * Ms to wait before retrying an HTTP 429/5xx response, or null when the status is
+ * not transient. Only delta-seconds Retry-After is honored; an HTTP-date value is
+ * not parsed (Number() gives NaN) and falls back to the fixed backoff.
+ */
+export function retryDelayMs(
+  status: number,
+  retryAfterHeader: string | null,
+  attempt: number,
+): number | null {
+  if (status !== 429 && status < 500) return null;
+  const retryAfterSeconds = Number(retryAfterHeader);
+  if (Number.isInteger(retryAfterSeconds) && retryAfterSeconds > 0) {
+    return Math.min(MAX_RETRY_DELAY_MS, retryAfterSeconds * 1_000);
+  }
+  return RETRY_BASE_DELAY_MS * attempt;
+}
+
+/**
+ * Retries transient HTTP responses only: a fetch() that rejects (network
+ * failure, timeout) propagates from the first attempt unchanged.
+ */
+async function fetchYouTubeJson(url: string): Promise<Response> {
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    const res = await fetch(url);
+    if (res.ok) return res;
+    const delayMs = retryDelayMs(
+      res.status,
+      res.headers.get("retry-after"),
+      attempt,
+    );
+    if (delayMs === null || attempt === MAX_ATTEMPTS) return res;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+  }
+  throw new Error("unreachable"); // satisfies the return type; loop always returns
+}
+
 async function resolveChannelId(input: string, apiKey: string): Promise<string | null> {
   if (input.startsWith("UC") && !input.includes("/")) return input;
 
   const handleMatch = input.match(/@([\w.-]+)/);
   if (handleMatch) {
-    const res = await fetch(
+    const res = await fetchYouTubeJson(
       `${YOUTUBE_API}/channels?` +
         new URLSearchParams({
           key: apiKey,
@@ -48,7 +90,7 @@ async function resolveChannelId(input: string, apiKey: string): Promise<string |
 
   const usernameMatch = input.match(/\/(?:c|user)\/([\w.-]+)/);
   if (usernameMatch) {
-    const res = await fetch(
+    const res = await fetchYouTubeJson(
       `${YOUTUBE_API}/channels?` +
         new URLSearchParams({
           key: apiKey,
@@ -80,7 +122,7 @@ export const youtubeAdapter: SourceAdapter = {
 
     // The channel's uploads playlist (UC… → UU…), newest first. Costs 1 quota
     // unit vs search's 100, which exhausted the 10k/day quota across channels.
-    const uploadsRes = await fetch(
+    const uploadsRes = await fetchYouTubeJson(
       `${YOUTUBE_API}/playlistItems?` +
         new URLSearchParams({
           key: apiKey,
@@ -101,7 +143,7 @@ export const youtubeAdapter: SourceAdapter = {
     const videoIds = searchItems
       .map((item) => item.snippet.resourceId.videoId)
       .join(",");
-    const detailsRes = await fetch(
+    const detailsRes = await fetchYouTubeJson(
       `${YOUTUBE_API}/videos?` +
         new URLSearchParams({
           key: apiKey,

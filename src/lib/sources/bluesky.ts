@@ -60,7 +60,7 @@ async function searchPosts(query: string): Promise<RawContentItem[]> {
       })
   );
 
-  if (!res.ok) throw new Error(`BlueSky search error: ${res.status}`);
+  if (!res.ok) throw await responseError("search", res);
 
   const data = await res.json();
   return (data.posts || []).map(mapPost);
@@ -76,10 +76,31 @@ async function fetchAuthorFeed(actor: string): Promise<RawContentItem[]> {
       })
   );
 
-  if (!res.ok) throw new Error(`BlueSky author feed error: ${res.status}`);
+  if (!res.ok) throw await responseError("author feed", res);
 
   const data = await res.json();
   return (data.feed || []).map((item: { post: BskyPost }) => mapPost(item.post));
+}
+
+async function responseError(
+  kind: "search" | "author feed",
+  res: Response,
+): Promise<Error> {
+  const base = `BlueSky ${kind} error: ${res.status}`;
+  if (res.status !== 400) return new Error(base);
+  let detail = "";
+  try {
+    const body = await res.json();
+    if (typeof body?.message === "string") {
+      detail = `${typeof body.error === "string" ? `${body.error}: ` : ""}${body.message.slice(0, 200)}`;
+    }
+  } catch {
+    // Non-JSON body: the status alone is all the API gave us.
+  }
+  const hint = kind === "author feed" ? "actor handle" : "search query";
+  return new Error(
+    `${base} — ${detail ? `${detail} — ` : ""}check this Source's Bluesky ${hint}`,
+  );
 }
 
 function mapPost(post: BskyPost): RawContentItem {

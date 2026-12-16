@@ -4,6 +4,11 @@ import { getAdapter } from "@/lib/sources";
 import { fetchSubreddits } from "@/lib/sources/reddit";
 import type { RawContentItem } from "@/lib/sources/types";
 import { eq } from "drizzle-orm";
+import {
+  formatIngestLog,
+  summarizeErrors,
+  type ErrorSummary,
+} from "./ingest-errors";
 
 const USER_ID = 1;
 
@@ -23,7 +28,8 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export interface IngestResult {
   ingested: number;
-  errors: string[];
+  errors: string[]; // "<slug>: <message>", one entry per failed Source
+  errorSummary: ErrorSummary;
   skipped: string[];
   empty: string[];
 }
@@ -45,7 +51,7 @@ export async function runIngest(category: string | null): Promise<IngestResult> 
   const overrideMap = new Map(overrides.map((o) => [o.sourceId, o]));
 
   let totalIngested = 0;
-  const errors: string[] = [];
+  const failures: { slug: string; message: string }[] = [];
   const skipped: string[] = [];
   const empty: string[] = [];
   const lastFetchByType: Record<string, number> = {};
@@ -119,11 +125,31 @@ export async function runIngest(category: string | null): Promise<IngestResult> 
         totalIngested++;
       }
     } catch (err) {
-      errors.push(`${source.slug}: ${err instanceof Error ? err.message : "unknown error"}`);
+      failures.push({
+        slug: source.slug,
+        message: err instanceof Error ? err.message : "unknown error",
+      });
     }
   }
 
-  return { ingested: totalIngested, errors, skipped, empty };
+  const errorSummary = summarizeErrors(failures.map((failure) => failure.message));
+  const result: IngestResult = {
+    ingested: totalIngested,
+    errors: failures.map((failure) => `${failure.slug}: ${failure.message}`),
+    errorSummary,
+    skipped,
+    empty,
+  };
+  console.log(
+    formatIngestLog({
+      category,
+      ingested: result.ingested,
+      skipped: result.skipped.length,
+      empty: result.empty.length,
+      errorSummary,
+    }),
+  );
+  return result;
 }
 
 function subredditOf(config: string): string | undefined {
