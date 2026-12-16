@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, LogOut, RefreshCw, Sparkles } from "lucide-react";
 import { useSWRConfig } from "swr";
@@ -16,23 +16,18 @@ import { adminOperationUrl, ALL_CATEGORIES } from "@/lib/admin-operations";
 export function AdminDashboard() {
   const router = useRouter();
   const { mutate } = useSWRConfig();
-  const { categories, isLoading } = useCategories();
+  const { categories } = useCategories();
   const [category, setCategory] = useState(ALL_CATEGORIES);
   const [ingesting, setIngesting] = useState(false);
   const [curating, setCurating] = useState(false);
   const [ingestResult, setIngestResult] = useState<IngestResult | null>(null);
   const [showDetail, setShowDetail] = useState(false);
 
-  useEffect(() => {
-    if (
-      !isLoading &&
-      category !== ALL_CATEGORIES &&
-      !categories.some((c) => c.slug === category)
-    ) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- a category deleted via CategoryManager must not leave Refresh/Curate pointed at a stale slug.
-      setCategory(ALL_CATEGORIES);
-    }
-  }, [categories, category, isLoading]);
+  const effectiveCategory =
+    category === ALL_CATEGORIES ||
+    categories.some((c) => c.slug === category)
+      ? category
+      : ALL_CATEGORIES;
 
   const handleLogout = async () => {
     const res = await fetch("/api/auth/logout", { method: "POST" });
@@ -51,7 +46,7 @@ export function AdminDashboard() {
   const handleIngest = async () => {
     setIngesting(true);
     try {
-      const res = await fetch(adminOperationUrl("ingest", category), {
+      const res = await fetch(adminOperationUrl("ingest", effectiveCategory), {
         method: "POST",
       });
       const data = await res.json();
@@ -85,7 +80,9 @@ export function AdminDashboard() {
   const handleCurate = async () => {
     setCurating(true);
     try {
-      await fetch(adminOperationUrl("curate", category), { method: "POST" });
+      await fetch(adminOperationUrl("curate", effectiveCategory), {
+        method: "POST",
+      });
     } finally {
       setCurating(false);
     }
@@ -130,7 +127,7 @@ export function AdminDashboard() {
               Category
             </span>
             <select
-              value={category}
+              value={effectiveCategory}
               onChange={(event) => setCategory(event.target.value)}
               disabled={ingesting || curating}
               className="w-full rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-950 px-3 py-2 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
