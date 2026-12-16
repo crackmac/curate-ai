@@ -43,10 +43,10 @@ export function LoginForm() {
       const data = (await res.json().catch(() => ({}))) as { warning?: string | null };
       if (data.warning) {
         setNotice(data.warning);
-        setTimeout(() => router.push("/settings"), WEAK_PASSWORD_REDIRECT_DELAY_MS);
+        setTimeout(() => router.push("/admin"), WEAK_PASSWORD_REDIRECT_DELAY_MS);
         return;
       }
-      router.push("/settings");
+      router.push("/admin");
     } catch {
       setError("Network error. Try again.");
     } finally {

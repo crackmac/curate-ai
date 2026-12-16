@@ -9,16 +9,11 @@ import { SkeletonCard } from "@/components/SkeletonCard";
 
 export default function Home() {
   const [category, setCategory] = useState("all");
-  const { items, date, total, isLoading, refresh } = useDigest(category);
+  const { items, date, total, isLoading } = useDigest(category);
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
-      <DigestHeader
-        date={date}
-        total={total}
-        onRefresh={() => refresh()}
-        category={category}
-      />
+      <DigestHeader date={date} total={total} />
 
       <CategoryTabs selected={category} onChange={setCategory} />
 
