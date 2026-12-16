@@ -14,6 +14,11 @@ const nextConfig: NextConfig = {
     "/api/curate": ["./node_modules/onnxruntime-node/bin/**/*"],
     "/api/preferences/topic-scores": ["./node_modules/onnxruntime-node/bin/**/*"],
   },
+  async redirects() {
+    return [
+      { source: "/settings", destination: "/admin", permanent: false },
+    ];
+  },
 };
 
 export default nextConfig;

@@ -69,7 +69,7 @@ The `seed()` function runs at server startup via `instrumentation.ts` to ensure 
 ### Frontend
 
 - Client components using SWR for data fetching (`useDigest`, `useInteraction`, `useCategories` hooks).
-- Pages: `/` (digest grid with `CategoryTabs` filtering), `/saved`, `/login` (admin sign-in form; already-authenticated admins are sent to `/settings`), and `/settings` (`CategoryManager` for categories, source management, plus `TopicManager` and `TopicScoreChart` for topic affinity).
+- Pages: `/` (public digest grid with `CategoryTabs` filtering), `/saved` (public), `/login` (admin sign-in form; already-authenticated admins are sent to `/admin`), and `/admin` (server-gated operations and settings: Refresh/Curate with an All-categories/category selector and ingest report, `CategoryManager`, source management, `TopicManager`, and `TopicScoreChart`). `/settings` is a 307 redirect to `/admin` (`next.config.ts`).
 - Tailwind CSS v4 with dark mode support.
 - Icons from `lucide-react`.
 
@@ -83,11 +83,11 @@ The Digest is public; everything that changes it is admin-only. Three modules, k
 
 - `src/lib/access.ts` (pure, no `next/*`): the route policy. `routeAccess(method, pathname)` is **default-deny** — only the methods listed in `PUBLIC_ROUTE_METHODS` (`GET /api/content`, `GET /api/saved`, `GET /api/categories`, `POST /api/interact`, `GET/POST /api/auth/*`) are public; every other route+method is `admin`. Also holds the mutation guards: same-origin check (`Sec-Fetch-Site` / `Origin` vs `Host`), request-shape rules (body-bearing mutations must be `application/json`, form-capable media types get `415`, bodyless ones such as Refresh/Curate/DELETE/logout may omit Content-Type), and the login limiter (5 failures / 15 min per `Fly-Client-IP`, one shared bucket otherwise, `x-forwarded-for` never trusted).
 - `src/lib/auth-core.ts` (pure): the session token `v1.<expiry>.<HMAC>` signed with a key derived from `ADMIN_PASSWORD`, plus password checks and the boot-time password warning. Unset or whitespace-only `ADMIN_PASSWORD` means every admin check fails closed.
-- `src/lib/auth.ts` (the only auth module allowed to import `next/headers`): `withRouteAccess(handler)` wraps **every** exported API handler (`export const POST = withRouteAccess(async (request, context) => …)`), applying the origin/shape guards and the session check; `getAdminSession()` backs the `/settings` layout redirect and the `/login` page. Session cookie `admin_session`: HttpOnly, SameSite=Lax, Secure in production, 7 days (`ADMIN_SESSION_TTL_HOURS`), cleared by `POST /api/auth/logout`; rotating `ADMIN_PASSWORD` invalidates all sessions.
+- `src/lib/auth.ts` (the only auth module allowed to import `next/headers`): `withRouteAccess(handler)` wraps **every** exported API handler (`export const POST = withRouteAccess(async (request, context) => …)`), applying the origin/shape guards and the session check; `getAdminSession()` backs the `/admin` layout and page gates and the `/login` page. Session cookie `admin_session`: HttpOnly, SameSite=Lax, Secure in production, 7 days (`ADMIN_SESSION_TTL_HOURS`), cleared by `POST /api/auth/logout`; rotating `ADMIN_PASSWORD` invalidates all sessions.
 
 `src/lib/access.test.ts` walks every `src/app/api/**/route.ts`, so a new route must be wrapped per method and classified in `access.ts` (or the test fails on an unclassified or unwrapped handler) and added to the matrix in that test.
 
-Frontend: `/settings` is wrapped by a server layout that redirects to `/login` when no admin session exists (the data routes enforce their own 401s, the layout is only UX). `DigestHeader` fetches `/api/auth/session` and shows Refresh/Curate/Settings/Logout only to the authenticated admin.
+Frontend: `/admin` is gated in both its server layout and its page — layouts are cached and do not rerender on navigation, so the page check is the admin-UI boundary, while the data routes enforce their own 401s (the layout is only UX). `/settings` 307-redirects to `/admin` via `next.config.ts`. `DigestHeader` fetches `/api/auth/session` and shows only an Admin link to the authenticated admin; it contains no mutation controls, so visitors see no admin affordance.
 
 ### Deployment
 

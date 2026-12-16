@@ -3,7 +3,7 @@ import { LoginForm } from "@/components/LoginForm";
 import { getAdminSession } from "@/lib/auth";
 
 export default async function LoginPage() {
-  if (await getAdminSession()) redirect("/settings");
+  if (await getAdminSession()) redirect("/admin");
 
   return (
     <main className="min-h-screen bg-gray-50 dark:bg-gray-950">
