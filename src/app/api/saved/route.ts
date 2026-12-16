@@ -35,7 +35,8 @@ export const GET = withRouteAccess(async () => {
       .where(
         and(eq(interactions.userId, USER_ID), eq(interactions.type, "save")),
       )
-      // Newest Save first. Ids follow insert order; created_at holds a literal default string, not a time.
+      // Newest Save first. Ids follow insert order; id remains the ordering
+      // convention for "most recent" even now that created_at holds real times.
       .orderBy(desc(interactions.id))
       .all();
 

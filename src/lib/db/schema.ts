@@ -6,7 +6,7 @@ export const users = sqliteTable("users", {
   email: text("email").notNull().unique(),
   name: text("name"),
   onboarded: integer("onboarded").notNull().default(0),
-  createdAt: text("created_at").notNull().default("(datetime('now'))"),
+  createdAt: text("created_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
 });
 
 export const userPreferences = sqliteTable("user_preferences", {
@@ -17,8 +17,8 @@ export const userPreferences = sqliteTable("user_preferences", {
   topics: text("topics").notNull().default("[]"),
   contentTypes: text("content_types").notNull().default("[]"),
   digestSize: integer("digest_size").notNull().default(20),
-  createdAt: text("created_at").notNull().default("(datetime('now'))"),
-  updatedAt: text("updated_at").notNull().default("(datetime('now'))"),
+  createdAt: text("created_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
+  updatedAt: text("updated_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
 });
 
 export const sources = sqliteTable("sources", {
@@ -32,7 +32,7 @@ export const sources = sqliteTable("sources", {
   vetted: integer("vetted").notNull().default(1),
   description: text("description"),
   category: text("category").default("tech"),
-  createdAt: text("created_at").notNull().default("(datetime('now'))"),
+  createdAt: text("created_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
 });
 
 export const categories = sqliteTable("categories", {
@@ -41,7 +41,7 @@ export const categories = sqliteTable("categories", {
   name: text("name").notNull(),
   ingestCron: text("ingest_cron").notNull(),
   curateCron: text("curate_cron").notNull(),
-  createdAt: text("created_at").notNull().default("(datetime('now'))"),
+  createdAt: text("created_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
 });
 
 export const userSources = sqliteTable(
@@ -56,7 +56,7 @@ export const userSources = sqliteTable(
       .references(() => sources.id),
     enabled: integer("enabled").notNull().default(1),
     addedByUser: integer("added_by_user").notNull().default(0),
-    createdAt: text("created_at").notNull().default("(datetime('now'))"),
+    createdAt: text("created_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
   },
   (table) => [
     uniqueIndex("user_source_unique").on(table.userId, table.sourceId),
@@ -79,7 +79,7 @@ export const contentItems = sqliteTable(
     thumbnailUrl: text("thumbnail_url"),
     metadata: text("metadata").notNull().default("{}"),
     embedding: blob("embedding"),
-    fetchedAt: text("fetched_at").notNull().default("(datetime('now'))"),
+    fetchedAt: text("fetched_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
     publishedAt: text("published_at"),
   },
   (table) => [
@@ -102,7 +102,7 @@ export const curatedItems = sqliteTable(
     reason: text("reason").notNull().default("topic_match"),
     digestDate: text("digest_date").notNull(),
     position: integer("position").notNull(),
-    createdAt: text("created_at").notNull().default("(datetime('now'))"),
+    createdAt: text("created_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
   },
   (table) => [
     uniqueIndex("curated_unique").on(
@@ -124,7 +124,7 @@ export const interactions = sqliteTable(
       .notNull()
       .references(() => contentItems.id),
     type: text("type").notNull(),
-    createdAt: text("created_at").notNull().default("(datetime('now'))"),
+    createdAt: text("created_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
   },
   (table) => [
     // Save and Less Like This are mutually exclusive states: at most one per item.

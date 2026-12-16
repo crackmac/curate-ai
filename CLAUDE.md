@@ -12,8 +12,8 @@ npm run build        # Production build
 npm run lint         # ESLint
 npm test             # Run unit tests (Vitest)
 npx drizzle-kit generate   # Generate migration from schema changes
-npx drizzle-kit migrate    # Apply migrations to curate.db
-npx drizzle-kit push       # Push schema directly (dev shortcut, skips migration files)
+npx drizzle-kit migrate    # Apply migrations to a fresh DB only — NEVER against the existing dev curate.db once drizzle/0004 is checked in (it would run the 0004 table-rebuild dance on the populated DB with FK enforcement active mid-dance); existing DBs migrate only via boot-time runMigrations()
+npx drizzle-kit push       # Dev shortcut (skips migration files, silently rewrites existing DDL) — never use on the existing dev curate.db
 ```
 
 Unit tests use Vitest (`*.test.ts` colocated with source). Tests cover pure logic
@@ -36,7 +36,7 @@ Sources → Ingest API → content_items table → Curation Pipeline → curated
 
 **Serving** (`GET /api/content`, optional `?category=`): Returns today's curated digest, ordered by `position` when scoped to one category or by `score` descending for the "all" view (per-category curate runs can produce overlapping `position` values across categories). Falls back to round-robin recent content if no curation exists yet. `GET/POST/PATCH/DELETE /api/categories` is full CRUD over the `categories` table (see Categories below); `GET/POST /api/preferences/topic-scores` reads/updates per-topic affinity scores.
 
-**Feedback** (`POST /api/interact`): Records a `click` / `save` / `dismiss` / `less_like_this` interaction against a content item. `save` and `less_like_this` are mutually exclusive on/off states (the request carries `active`; a partial unique index allows one per item); `click` and `dismiss` are append-only events. Clicks and saves feed the interest vector via `positiveSignalWeights()` (`signals.ts`): one signal per item, a Save outweighs a Click (`CLICK_WEIGHT`), `less_like_this` cancels a Click, and Saves and Clicks keep separate newest-first windows. Order interactions by `id`, not `created_at` (#14); saves and `less_like_this` feed the LLM prompt's "recently saved / disliked" hints on the next curation run. `dismiss` has no ranking effect. Acted-on items never return (`exclusion.ts`): a Curation Run skips every interacted item except Clicked/Saved ones already in today's Digest (it's rebuilt several times a day), and `/api/content` hides Dismissed and Less Like This items. Hiding a card offers an inline Undo (`dismiss` / `less_like_this` with `active: false`).
+**Feedback** (`POST /api/interact`): Records a `click` / `save` / `dismiss` / `less_like_this` interaction against a content item. `save` and `less_like_this` are mutually exclusive on/off states (the request carries `active`; a partial unique index allows one per item); `click` and `dismiss` are append-only events. Clicks and saves feed the interest vector via `positiveSignalWeights()` (`signals.ts`): one signal per item, a Save outweighs a Click (`CLICK_WEIGHT`), `less_like_this` cancels a Click, and Saves and Clicks keep separate newest-first windows. Order interactions by `id`, not `created_at` (ids follow insert order, the ordering convention for "most recent"; timestamps are real since #14 but `id` remains primary); saves and `less_like_this` feed the LLM prompt's "recently saved / disliked" hints on the next curation run. `dismiss` has no ranking effect. Acted-on items never return (`exclusion.ts`): a Curation Run skips every interacted item except Clicked/Saved ones already in today's Digest (it's rebuilt several times a day), and `/api/content` hides Dismissed and Less Like This items. Hiding a card offers an inline Undo (`dismiss` / `less_like_this` with `active: false`).
 
 ### Categories
 
@@ -60,7 +60,7 @@ Each adapter in `src/lib/sources/` implements the `SourceAdapter` interface: an 
 
 ### Database
 
-SQLite via `better-sqlite3` + Drizzle ORM. DB path is configured via `DATABASE_PATH` env var (defaults to `curate.db` at project root for local dev; `/data/curate.db` on Fly.io). Schema is in `src/lib/db/schema.ts`. WAL mode and foreign keys are enabled.
+SQLite via `better-sqlite3` + Drizzle ORM. DB path is configured via `DATABASE_PATH` env var (defaults to `curate.db` at project root for local dev; `/data/curate.db` on Fly.io). Schema is in `src/lib/db/schema.ts`. WAL mode and foreign keys are enabled. Timestamps are ISO 8601 UTC strings (`new Date().toISOString()` shape); expression defaults in the schema must be `sql\`…\`` fragments — a plain string `.default("(datetime('now'))")` was the #14 bug (drizzle writes the string as a literal value AND drizzle-kit bakes it quoted into fresh DDL).
 
 Key tables: `users`, `user_preferences` (JSON-encoded topics/content types), `categories` (slug/name/ingestCron/curateCron), `sources`, `user_sources` (per-user enable/disable), `content_items` (with blob `embedding` column), `curated_items` (scored/explained/positioned), `interactions` (click/save/dismiss/less_like_this).
 
@@ -94,6 +94,8 @@ Frontend: `/admin` is gated in both its server layout and its page — layouts a
 Hosted on Fly.io (`fly.toml`, region `lax`) as a single-machine deployment with a persistent volume `curate_data` mounted at `/data`. The `instrumentation.ts` `register()` hook runs on server boot (Node runtime only): it logs the `ADMIN_PASSWORD` warning when unset or weak, calls `runMigrations()`, then `seed()`, then `startScheduler()`. Docker image uses Next.js standalone output mode. `ADMIN_PASSWORD` is a Fly secret (`fly secrets set ADMIN_PASSWORD=$(openssl rand -base64 32)`), never an `[env]` value.
 
 Note: `runMigrations()` (`src/lib/db/migrate.ts`) applies the Drizzle migrations in full *only if the `sources` table does not yet exist*. On an existing DB it doesn't re-run the migration set, but it still applies specific hand-coded idempotent backfills on every boot (e.g. `ALTER TABLE sources ADD COLUMN category`, `CREATE TABLE IF NOT EXISTS categories`). It does not apply new incremental Drizzle migrations to an existing DB — after changing the schema, add a matching hand-coded backfill here (for production) *and* run `npx drizzle-kit generate` (for fresh installs going through the real migration path).
+
+Timestamp-defaults state after #14: the schema's `sql\`strftime\`` defaults are inlined by drizzle into every INSERT, so all app writes get real ISO timestamps on every DB. On an *existing* DB the DDL defaults were never fixed (SQLite can't change a default in place): 7 tables (`users`, `user_preferences`, `sources`, `user_sources`, `content_items`, `curated_items`, `interactions`) still carry the dead quoted literal `DEFAULT '(datetime(''now''))'`, and `categories` keeps a live, working **classic-format** default (`DEFAULT (datetime('now'))` — its hand-coded `CREATE TABLE IF NOT EXISTS` predates the ISO switch, and the `IF NOT EXISTS` makes the new string a no-op there). Consequences: any future raw SQL INSERT omitting a timestamp column must set it explicitly (a raw insert into `categories` on an existing DB would get a classic `YYYY-MM-DD HH:MM:SS` value), and historical rows written before the fix hold the literal `(datetime('now'))` — treat it as unknown time, never parse or sort on it.
 
 ## Environment variables
 
