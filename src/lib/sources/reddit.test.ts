@@ -82,7 +82,9 @@ describe("rateLimitWaitMs", () => {
   });
 });
 
-function atomFeed(entries: { title: string; link: string }[]): string {
+function atomFeed(
+  entries: { title: string; link: string; author?: string }[],
+): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
   <title>combined</title>
@@ -93,6 +95,7 @@ function atomFeed(entries: { title: string; link: string }[]): string {
     <title>${e.title}</title>
     <link href="${e.link}" />
     <updated>2026-11-07T12:00:00+00:00</updated>
+    ${e.author ? `<author><name>${e.author}</name></author>` : ""}
     <content type="html">&lt;p&gt;body ${i}&lt;/p&gt;</content>
   </entry>`,
     )
@@ -139,6 +142,27 @@ describe("fetchSubreddits", () => {
       summary: "body 1",
       metadata: { subreddit: "devops", redditUrl: post("devops", "b").link },
     });
+  });
+
+  it("stores the Atom <author> byline as the item author", async () => {
+    // Regression (#30): rss-parser maps Atom <author><name> to entry.author,
+    // not entry.creator, so the byline used to be dropped silently.
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        atomFeed([
+          { ...post("programming", "a"), author: "/u/spez" },
+          post("programming", "b"),
+        ]),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const fetchSubreddits = await loadFetchSubreddits();
+
+    const items = (await fetchSubreddits(["programming"])).get("programming")!;
+
+    expect(items[0].author).toBe("/u/spez");
+    expect(items[1].author).toBeUndefined();
   });
 
   it("waits for Reddit's rate-limit reset before the next request", async () => {
