@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { userPreferences } from "@/lib/db/schema";
+import { nowTimestamp } from "@/lib/timestamps";
 import { withRouteAccess } from "@/lib/auth";
 import { eq } from "drizzle-orm";
 
@@ -40,7 +41,7 @@ export const PUT = withRouteAccess(async (request: NextRequest) => {
     };
 
     const updates: Record<string, unknown> = {
-      updatedAt: "(datetime('now'))",
+      updatedAt: nowTimestamp(),
     };
     if (body.topics !== undefined) updates.topics = JSON.stringify(body.topics);
     if (body.contentTypes !== undefined)

@@ -245,7 +245,7 @@ export async function runCurationPipeline(userId: number, category?: string) {
     .from(interactions)
     .innerJoin(contentItems, eq(interactions.contentItemId, contentItems.id))
     .where(and(eq(interactions.userId, userId), eq(interactions.type, "save")))
-    .orderBy(desc(interactions.id)) // newest first; created_at is a literal default, not a time
+    .orderBy(desc(interactions.id)) // newest first; ids follow insert order, the ordering convention for "most recent"
     .limit(10)
     .all()
     .map((r) => r.title);
@@ -260,7 +260,7 @@ export async function runCurationPipeline(userId: number, category?: string) {
         eq(interactions.type, "less_like_this"),
       ),
     )
-    .orderBy(desc(interactions.id)) // newest first; created_at is a literal default, not a time
+    .orderBy(desc(interactions.id)) // newest first; ids follow insert order, the ordering convention for "most recent"
     .limit(10)
     .all()
     .map((r) => r.title);
@@ -572,7 +572,7 @@ export async function buildInterestVector(
         isNotNull(contentItems.embedding),
       ),
     )
-    .orderBy(desc(interactions.id)) // newest first; created_at is a literal default, not a time
+    .orderBy(desc(interactions.id)) // newest first; ids follow insert order, the ordering convention for "most recent"
     .all();
 
   const embeddingById = new Map(

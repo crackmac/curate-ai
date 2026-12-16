@@ -29,7 +29,7 @@ export function runMigrations() {
       name TEXT NOT NULL,
       ingest_cron TEXT NOT NULL,
       curate_cron TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
     )`);
     convertToggleHistory(raw);
     raw.close();
