@@ -33,6 +33,11 @@ const PARSE_ERROR_MARKERS: readonly string[] = [
 
 /** Status token first: every adapter embeds the HTTP status in its message. */
 export function classifyError(message: string): ErrorCategory {
+  // A BlueSky 400 is a source-configuration error, even when the XRPC message
+  // says "Profile not found" (or contains other status-like text).
+  if (/^BlueSky (?:search|author feed) error: 400 — /.test(message)) {
+    return "other";
+  }
   if (/\b429\b|rate.?limit/i.test(message)) return "rateLimited";
   if (/\b404\b|not found/i.test(message)) return "notFound";
   const lowercased = message.toLowerCase();

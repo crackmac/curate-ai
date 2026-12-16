@@ -38,7 +38,7 @@ Unit tests are pure logic only: no database and no network.
 | `OLLAMA_API_KEY` | For hosted Ollama endpoints | Sent as `Authorization: Bearer`; omitted for an unauthenticated local server. |
 | `OLLAMA_URL` | No (default `http://localhost:11434`) | Ollama endpoint. Production uses `https://ollama.com`. |
 | `OLLAMA_MODEL` | No (default `llama3.1:8b`) | Ollama model name. Production uses `glm-5.2:cloud`. |
-| `ANTHROPIC_API_KEY` | No | Claude ranking fallback when set; otherwise ranking uses Ollama. |
+| `ANTHROPIC_API_KEY` | No | Claude ranking if `ANTHROPIC_API_KEY` is set; otherwise Ollama. |
 | `NEXT_PUBLIC_GA_MEASUREMENT_ID` | No | Public GA4 measurement ID. Build-time inlined, so changing it needs a rebuild; unset disables analytics and the consent banner. |
 
 `CLAUDE.md` holds the authoritative environment table; this one mirrors it.

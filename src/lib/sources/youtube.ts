@@ -72,6 +72,10 @@ async function fetchYouTubeJson(url: string): Promise<Response> {
 async function resolveChannelId(input: string, apiKey: string): Promise<string | null> {
   if (input.startsWith("UC") && !input.includes("/")) return input;
 
+  // Preserve the last terminal HTTP failure: returning null here would hide
+  // an exhausted 429/404 behind the generic "no matching channel" message.
+  let terminalErrorStatus: number | null = null;
+
   const handleMatch = input.match(/@([\w.-]+)/);
   if (handleMatch) {
     const res = await fetchYouTubeJson(
@@ -85,6 +89,8 @@ async function resolveChannelId(input: string, apiKey: string): Promise<string |
     if (res.ok) {
       const data = await res.json();
       if (data.items?.[0]?.id) return data.items[0].id;
+    } else {
+      terminalErrorStatus = res.status;
     }
   }
 
@@ -101,9 +107,16 @@ async function resolveChannelId(input: string, apiKey: string): Promise<string |
     if (res.ok) {
       const data = await res.json();
       if (data.items?.[0]?.id) return data.items[0].id;
+    } else {
+      terminalErrorStatus = res.status;
     }
   }
 
+  if (terminalErrorStatus !== null) {
+    throw new Error(
+      `Could not resolve channel: ${input} (YouTube API status ${terminalErrorStatus})`,
+    );
+  }
   return null;
 }
 

@@ -126,6 +126,40 @@ describe("youtubeAdapter retry behavior", () => {
     expectOnlyYouTubeApiEndpoints(fetchMock);
   });
 
+  it("retries video details after a transient 5xx", async () => {
+    vi.useFakeTimers();
+    let videosCalls = 0;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/playlistItems?")) {
+        return jsonResponse({ items: [playlistItem("v1")] });
+      }
+      if (url.includes("/videos?")) {
+        videosCalls += 1;
+        return videosCalls === 1
+          ? new Response("", { status: 503 })
+          : jsonResponse({ items: [videoDetails("v1")] });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const pending = youtubeAdapter.fetch({ channelId: "UC123" });
+    await vi.runAllTimersAsync();
+    const items = await pending;
+
+    expect(videosCalls).toBe(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/playlistItems?");
+    expect(String(fetchMock.mock.calls[1][0])).toContain("/videos?");
+    expect(String(fetchMock.mock.calls[2][0])).toContain("/videos?");
+    expect(items[0]).toMatchObject({
+      externalId: "v1",
+      metadata: { duration: "PT2M", viewCount: 100, likeCount: 5 },
+    });
+    expectOnlyYouTubeApiEndpoints(fetchMock);
+  });
+
   it("retries channel resolution after a 503", async () => {
     vi.useFakeTimers();
     let channelCalls = 0;
@@ -153,6 +187,70 @@ describe("youtubeAdapter retry behavior", () => {
 
     expect(channelCalls).toBe(2);
     expect(items).toHaveLength(1);
+    expectOnlyYouTubeApiEndpoints(fetchMock);
+  });
+
+  it.each([
+    ["forHandle", "@somehandle", "forHandle=somehandle"],
+    [
+      "forUsername via /user/",
+      "https://www.youtube.com/user/someuser",
+      "forUsername=someuser",
+    ],
+    [
+      "forUsername via /c/",
+      "https://www.youtube.com/c/somechannel",
+      "forUsername=somechannel",
+    ],
+  ])(
+    "preserves the terminal status after exhausted %s retries",
+    async (_label, input, query) => {
+      vi.useFakeTimers();
+      const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+        void input;
+        return new Response("", { status: 429 });
+      });
+      vi.stubGlobal("fetch", fetchMock);
+
+      const pending = youtubeAdapter.fetch({ channelId: input });
+      const assertion = expect(pending).rejects.toThrow(
+        `Could not resolve channel: ${input} (YouTube API status 429)`,
+      );
+      await vi.runAllTimersAsync();
+      await assertion;
+
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      for (const [url] of fetchMock.mock.calls) {
+        expect(String(url)).toContain("/channels?");
+        expect(String(url)).toContain(query);
+      }
+      expectOnlyYouTubeApiEndpoints(fetchMock);
+    },
+  );
+
+  it("preserves a non-retryable 404 from channel resolution", async () => {
+    const fetchMock = vi.fn(async () => new Response("", { status: 404 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      youtubeAdapter.fetch({ channelId: "@missing" }),
+    ).rejects.toThrow(
+      "Could not resolve channel: @missing (YouTube API status 404)",
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expectOnlyYouTubeApiEndpoints(fetchMock);
+  });
+
+  it("keeps the plain message when a successful response has no match", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ items: [] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const promise = youtubeAdapter.fetch({ channelId: "@missing" });
+    await expect(promise).rejects.toThrow(
+      "Could not resolve channel: @missing",
+    );
+    await expect(promise).rejects.not.toThrow("YouTube API status");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expectOnlyYouTubeApiEndpoints(fetchMock);
   });
 

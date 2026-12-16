@@ -13,6 +13,7 @@ describe("classifyError", () => {
     "BlueSky search error: 429",
     "HN API error: 429",
     "Rate limit exceeded",
+    "Could not resolve channel: @nope (YouTube API status 429)",
   ])("classifies %j as rateLimited", (message) => {
     expect(classifyError(message)).toBe("rateLimited");
   });
@@ -21,6 +22,7 @@ describe("classifyError", () => {
     "Status code 404",
     "BlueSky author feed error: 404",
     "Not Found",
+    "Could not resolve channel: @nope (YouTube API status 404)",
   ])("classifies %j as notFound", (message) => {
     expect(classifyError(message)).toBe("notFound");
   });
@@ -51,6 +53,12 @@ describe("classifyError", () => {
     "Malformed comment",
     "Unexpected end",
     "Invalid code point: 1114112",
+    // Full error strings captured from the installed sax 1.6.1: strict-fail
+    // and Unexpected end carry line/column/char suffixes; a RangeError is
+    // fully qualified by its constructor name.
+    "Unclosed root tag\nLine: 0\nColumn: 3\nChar: ",
+    "Unexpected end\nLine: 0\nColumn: 8\nChar: ",
+    "RangeError: Invalid code point: 1114112",
   ])("classifies %j as parse", (message) => {
     expect(classifyError(message)).toBe("parse");
   });
@@ -63,7 +71,9 @@ describe("classifyError", () => {
     "YOUTUBE_API_KEY is required",
     "Could not resolve channel: @nope",
     "unknown error",
-    "BlueSky author feed error: 400 — InvalidRequest: Unable to resolve handle — check this Source's Bluesky actor handle",
+    "BlueSky author feed error: 400 — InvalidRequest: Profile not found — check this Source's Bluesky actor handle",
+    "BlueSky author feed error: 400 — check this Source's Bluesky actor handle",
+    "BlueSky search error: 400 — InvalidRequest: Profile not found — check this Source's Bluesky search query",
   ])("classifies %j as other", (message) => {
     expect(classifyError(message)).toBe("other");
   });
