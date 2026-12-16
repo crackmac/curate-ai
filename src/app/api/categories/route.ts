@@ -1,15 +1,16 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { categories, sources } from "@/lib/db/schema";
+import { withRouteAccess } from "@/lib/auth";
 import { eq } from "drizzle-orm";
 import { reconcileSchedules } from "@/lib/scheduler";
 
-export async function GET() {
+export const GET = withRouteAccess(async () => {
   const rows = db.select().from(categories).all();
   return NextResponse.json(rows);
-}
+});
 
-export async function POST(request: NextRequest) {
+export const POST = withRouteAccess(async (request: NextRequest) => {
   try {
     const body = await request.json();
     const { slug, name, ingestCron, curateCron } = body as {
@@ -34,9 +35,9 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
-}
+});
 
-export async function PATCH(request: NextRequest) {
+export const PATCH = withRouteAccess(async (request: NextRequest) => {
   try {
     const body = await request.json();
     const { id, name, slug, ingestCron, curateCron } = body as {
@@ -77,9 +78,9 @@ export async function PATCH(request: NextRequest) {
       { status: 500 }
     );
   }
-}
+});
 
-export async function DELETE(request: NextRequest) {
+export const DELETE = withRouteAccess(async (request: NextRequest) => {
   try {
     const { searchParams } = new URL(request.url);
     const id = Number(searchParams.get("id"));
@@ -117,4 +118,4 @@ export async function DELETE(request: NextRequest) {
       { status: 500 }
     );
   }
-}
+});

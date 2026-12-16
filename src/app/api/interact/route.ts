@@ -1,12 +1,13 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { interactions } from "@/lib/db/schema";
 import { STATE_TYPES } from "@/lib/db/feedback-history";
+import { withRouteAccess } from "@/lib/auth";
 import { and, eq, inArray } from "drizzle-orm";
 
 const USER_ID = 1;
 
-export async function POST(request: NextRequest) {
+export const POST = withRouteAccess(async (request: NextRequest) => {
   try {
     const body = await request.json();
     const { contentItemId, type, active } = body;
@@ -82,4 +83,4 @@ export async function POST(request: NextRequest) {
       { status: 500 }
     );
   }
-}
+});

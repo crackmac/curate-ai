@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import {
   contentItems,
@@ -6,6 +6,7 @@ import {
   interactions,
   sources,
 } from "@/lib/db/schema";
+import { withRouteAccess } from "@/lib/auth";
 import { desc, eq, and, gte, lt, inArray } from "drizzle-orm";
 import { STATE_TYPES } from "@/lib/db/feedback-history";
 import { hiddenFromDigest } from "@/lib/curation/exclusion";
@@ -15,7 +16,7 @@ const USER_ID = 1;
 const FALLBACK_RECENT_DAYS = 7;
 const FALLBACK_LIMIT = 30;
 
-export async function GET(request: Request) {
+export const GET = withRouteAccess(async (request: NextRequest) => {
   try {
     const today = new Date().toISOString().split("T")[0];
     const categoryParam = new URL(request.url).searchParams.get("category");
@@ -195,7 +196,7 @@ export async function GET(request: Request) {
       { status: 500 },
     );
   }
-}
+});
 
 // Drops items hidden from the Digest (Dismissed, or Less Like This) and
 // attaches each remaining item's current Save state.

@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { contentItems, interactions, sources } from "@/lib/db/schema";
+import { withRouteAccess } from "@/lib/auth";
 import { and, desc, eq } from "drizzle-orm";
 import type { CuratedContentItem } from "@/types";
 
 const USER_ID = 1;
 
 // The Saved List: every currently Saved Content Item, newest Save first.
-export async function GET() {
+export const GET = withRouteAccess(async () => {
   try {
     const rows = db
       .select({
@@ -59,4 +60,4 @@ export async function GET() {
       { status: 500 },
     );
   }
-}
+});

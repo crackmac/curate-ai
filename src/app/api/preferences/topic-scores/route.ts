@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { userPreferences } from "@/lib/db/schema";
+import { withRouteAccess } from "@/lib/auth";
 import { eq } from "drizzle-orm";
 import { generateEmbedding } from "@/lib/curation/embeddings";
 import { cosineSimilarity } from "@/lib/curation/similarity";
@@ -8,7 +9,7 @@ import { buildInterestVector } from "@/lib/curation/pipeline";
 
 const USER_ID = 1;
 
-export async function GET() {
+export const GET = withRouteAccess(async () => {
   try {
     const prefs = db
       .select()
@@ -42,4 +43,4 @@ export async function GET() {
       { status: 500 }
     );
   }
-}
+});

@@ -1,9 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import { withRouteAccess } from "@/lib/auth";
 import { runCurationPipeline } from "@/lib/curation/pipeline";
 
 const USER_ID = 1;
 
-export async function POST(request: Request) {
+export const POST = withRouteAccess(async (request: NextRequest) => {
   try {
     const categoryParam = new URL(request.url).searchParams.get("category");
     const category = categoryParam && categoryParam !== "all" ? categoryParam : undefined;
@@ -15,4 +16,4 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
-}
+});

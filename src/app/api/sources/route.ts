@@ -1,11 +1,12 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { sources, userSources, contentItems, curatedItems, interactions, categories } from "@/lib/db/schema";
+import { withRouteAccess } from "@/lib/auth";
 import { eq, inArray } from "drizzle-orm";
 
 const USER_ID = 1;
 
-export async function GET() {
+export const GET = withRouteAccess(async () => {
   try {
 
     const allSources = db.select().from(sources).all();
@@ -41,9 +42,9 @@ export async function GET() {
       { status: 500 }
     );
   }
-}
+});
 
-export async function PATCH(request: NextRequest) {
+export const PATCH = withRouteAccess(async (request: NextRequest) => {
   try {
     const body = await request.json();
     const { sourceId, name, url, config, description, category } = body as {
@@ -83,9 +84,9 @@ export async function PATCH(request: NextRequest) {
       { status: 500 }
     );
   }
-}
+});
 
-export async function DELETE(request: NextRequest) {
+export const DELETE = withRouteAccess(async (request: NextRequest) => {
   try {
     const { searchParams } = new URL(request.url);
     const sourceId = Number(searchParams.get("sourceId"));
@@ -123,9 +124,9 @@ export async function DELETE(request: NextRequest) {
       { status: 500 }
     );
   }
-}
+});
 
-export async function PUT(request: Request) {
+export const PUT = withRouteAccess(async (request: NextRequest) => {
   try {
     const body = await request.json();
     const { sourceId, enabled } = body as { sourceId: number; enabled: boolean };
@@ -149,9 +150,9 @@ export async function PUT(request: Request) {
       { status: 500 }
     );
   }
-}
+});
 
-export async function POST(request: Request) {
+export const POST = withRouteAccess(async (request: NextRequest) => {
   try {
     const body = await request.json();
     const { name, type, url, config, description, category } = body as {
@@ -199,4 +200,4 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
-}
+});

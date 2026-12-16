@@ -1,11 +1,12 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { userPreferences } from "@/lib/db/schema";
+import { withRouteAccess } from "@/lib/auth";
 import { eq } from "drizzle-orm";
 
 const USER_ID = 1;
 
-export async function GET() {
+export const GET = withRouteAccess(async () => {
   try {
     const prefs = db
       .select()
@@ -28,9 +29,9 @@ export async function GET() {
       { status: 500 }
     );
   }
-}
+});
 
-export async function PUT(request: Request) {
+export const PUT = withRouteAccess(async (request: NextRequest) => {
   try {
     const body = (await request.json()) as {
       topics?: string[];
@@ -58,4 +59,4 @@ export async function PUT(request: Request) {
       { status: 500 }
     );
   }
-}
+});

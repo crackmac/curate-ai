@@ -6,11 +6,17 @@ import {
   Settings,
   Bookmark,
   Sparkles,
+  LogOut,
   ChevronDown,
   ChevronRight,
 } from "lucide-react";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
+import useSWR, { useSWRConfig } from "swr";
 import { ReasonLegend } from "./ReasonLegend";
+
+const sessionFetcher = (url: string) =>
+  fetch(url).then((res) => res.json() as Promise<{ authenticated: boolean }>);
 
 interface DigestHeaderProps {
   date: string;
@@ -32,10 +38,26 @@ export function DigestHeader({
   onRefresh,
   category,
 }: DigestHeaderProps) {
+  const router = useRouter();
+  const { mutate } = useSWRConfig();
   const [ingesting, setIngesting] = useState(false);
   const [curating, setCurating] = useState(false);
   const [ingestResult, setIngestResult] = useState<IngestResult | null>(null);
   const [showDetail, setShowDetail] = useState(false);
+  // Admin controls stay hidden until the session check says otherwise, so
+  // visitors never see them flash before the fetch completes.
+  const { data: session } = useSWR<{ authenticated: boolean }>(
+    "/api/auth/session",
+    sessionFetcher,
+  );
+  const authenticated = session?.authenticated === true;
+
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    // Refetch the session so the admin controls disappear before navigating.
+    await mutate("/api/auth/session");
+    router.push("/");
+  };
 
   const handleIngest = async () => {
     setIngesting(true);
@@ -110,26 +132,46 @@ export function DigestHeader({
         </div>
         <div className="flex items-center gap-2">
           <ReasonLegend />
-          <button
-            onClick={handleIngest}
-            disabled={ingesting || curating}
-            className="flex items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
-          >
-            <RefreshCw
-              className={`h-4 w-4 ${ingesting ? "animate-spin" : ""}`}
-            />
-            {ingesting ? "Fetching..." : "Refresh"}
-          </button>
-          <button
-            onClick={handleCurate}
-            disabled={ingesting || curating}
-            className="flex items-center gap-2 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950 px-3 py-2 text-sm text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900 transition-colors disabled:opacity-50"
-          >
-            <Sparkles
-              className={`h-4 w-4 ${curating ? "animate-pulse" : ""}`}
-            />
-            {curating ? "Curating..." : "Curate"}
-          </button>
+          {authenticated && (
+            <>
+              <button
+                onClick={handleIngest}
+                disabled={ingesting || curating}
+                className="flex items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-4 w-4 ${ingesting ? "animate-spin" : ""}`}
+                />
+                {ingesting ? "Fetching..." : "Refresh"}
+              </button>
+              <button
+                onClick={handleCurate}
+                disabled={ingesting || curating}
+                className="flex items-center gap-2 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950 px-3 py-2 text-sm text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900 transition-colors disabled:opacity-50"
+              >
+                <Sparkles
+                  className={`h-4 w-4 ${curating ? "animate-pulse" : ""}`}
+                />
+                {curating ? "Curating..." : "Curate"}
+              </button>
+              <Link
+                href="/settings"
+                aria-label="Settings"
+                title="Settings"
+                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-2 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+              >
+                <Settings className="h-4 w-4" />
+              </Link>
+              <button
+                onClick={handleLogout}
+                aria-label="Log out"
+                title="Log out"
+                className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-2 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </>
+          )}
           <Link
             href="/saved"
             aria-label="Saved"
@@ -137,12 +179,6 @@ export function DigestHeader({
             className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-2 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
           >
             <Bookmark className="h-4 w-4" />
-          </Link>
-          <Link
-            href="/settings"
-            className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-2 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-          >
-            <Settings className="h-4 w-4" />
           </Link>
         </div>
       </div>
