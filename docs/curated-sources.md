@@ -2,6 +2,15 @@
 
 Research compiled April 2026. Sources organized by platform and topic for use as CurateAI content feeds.
 
+## Operational Notes (December 2026)
+
+- **Reddit** serves unauthenticated `.rss` at roughly one request per minute, so a Category's subreddits are fetched together in one combined request and paced by Reddit's rate-limit headers. Rate-limit errors are transient: the next Ingest Run retries naturally (there is no retry loop inside a run). Because the request is shared, one failure is listed against **each** subreddit Source of that Category in `errors` and `errorSummary`.
+- **YouTube** quota is conserved by reading each channel's uploads playlist rather than the search endpoint. Transient HTTP 429/5xx responses get up to three total attempts (two retries) with backoff (delta-seconds `Retry-After` honored, capped at 30 seconds); network failures are not retried. A `YOUTUBE_API_KEY` must be set.
+- A bad **Bluesky** actor handle or search query shows as `BlueSky … error: 400 — <API message> — check this Source's Bluesky actor handle/search query`. Fix it by editing or disabling that Source; a 400 is never converted into an empty successful Source.
+- A dead **RSS** URL shows as `Status code 404`, and an empty feed (bot-protected sites such as ESPN, disabled by default) shows as `Empty feed response (status …)`. Correct the URL or disable the Source rather than waiting for a retry.
+- Each Ingest Run logs one `[ingest] category=… ingested=… errors=… rate_limited=… not_found=… parse=… other=…` line. Its counts are per Source and sum to `errors.length`; see the README for the Reddit shared-request multi-count.
+- No Source row is known to be stale as of this note: the Jeff Passan Bluesky handle and Vulture feed were repaired in `76a82dc`. Re-check a row before claiming it is dead.
+
 ---
 
 ## Table of Contents
