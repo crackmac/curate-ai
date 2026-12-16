@@ -22,7 +22,11 @@ describe("nowTimestamp", () => {
         "2026-03-07T09:05:02.100Z",
       );
     } finally {
-      process.env.TZ = previousTz;
+      if (previousTz === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = previousTz;
+      }
     }
   });
 
