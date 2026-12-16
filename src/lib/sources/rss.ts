@@ -28,25 +28,8 @@ export const rssAdapter: SourceAdapter = {
     const items: RawContentItem[] = [];
 
     for (const entry of feed.items.slice(0, 25)) {
-      if (!entry.title || !entry.link) continue;
-
-      items.push({
-        externalId: entry.guid || entry.link,
-        type: "article",
-        title: entry.title,
-        summary: stripHtml(entry.contentSnippet || entry.content || "").slice(
-          0,
-          300
-        ),
-        url: entry.link,
-        author: authorFromEntry(entry),
-        thumbnailUrl: extractImageFromContent(entry.content || ""),
-        publishedAt: entry.isoDate || entry.pubDate || undefined,
-        metadata: {
-          feedTitle: feed.title || "",
-          categories: entry.categories || [],
-        },
-      });
+      const item = entryToContentItem(entry, feed.title);
+      if (item) items.push(item);
     }
 
     return items;
@@ -55,6 +38,16 @@ export const rssAdapter: SourceAdapter = {
 
 export function stripHtml(html: string): string {
   return html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+}
+
+// xml2js 0.5 builds every node with Object.create(null), and rss-parser only
+// unwraps text nodes, so on pathological feeds any parsed field can survive
+// as a null-prototype object. Truthiness guards pass objects, and drizzle's
+// entity-kind check (Object.getPrototypeOf(value).constructor) then crashes
+// with "Cannot read properties of null (reading 'constructor')", failing the
+// whole Source ingest (#16). Reduce every scalar to plain text (#31).
+export function textOf(value: unknown): string | undefined {
+  return typeof value === "string" && value ? value : undefined;
 }
 
 // Feeds usually carry a text byline (<dc:creator>Author</dc:creator>), but
@@ -78,6 +71,53 @@ export function authorFromEntry(
     }
   }
   return undefined;
+}
+
+// rss-parser types parsed scalars as strings, but xml2js can leave
+// null-prototype objects behind (#16), so accept unknown and reduce via
+// textOf.
+type FeedEntry = {
+  guid?: unknown;
+  title?: unknown;
+  link?: unknown;
+  contentSnippet?: unknown;
+  content?: unknown;
+  isoDate?: unknown;
+  pubDate?: unknown;
+  creator?: unknown;
+  "dc:creator"?: unknown;
+  categories?: unknown;
+};
+
+// Maps one parsed feed entry to a RawContentItem, reducing every scalar
+// through textOf so object-typed fields degrade to undefined instead of
+// crashing drizzle's entity-kind check (#16, #31). Returns undefined when
+// title or link reduce to no text: without both, the entry has nothing
+// usable to identify or open it by.
+export function entryToContentItem(
+  entry: FeedEntry,
+  feedTitle: unknown,
+): RawContentItem | undefined {
+  const title = textOf(entry.title);
+  const link = textOf(entry.link);
+  if (!title || !link) return undefined;
+
+  return {
+    externalId: textOf(entry.guid) || link,
+    type: "article",
+    title,
+    summary: stripHtml(
+      textOf(entry.contentSnippet) || textOf(entry.content) || ""
+    ).slice(0, 300),
+    url: link,
+    author: authorFromEntry(entry),
+    thumbnailUrl: extractImageFromContent(textOf(entry.content) || ""),
+    publishedAt: textOf(entry.isoDate) || textOf(entry.pubDate),
+    metadata: {
+      feedTitle: textOf(feedTitle) || "",
+      categories: entry.categories || [],
+    },
+  };
 }
 
 export function extractImageFromContent(html: string): string | undefined {
