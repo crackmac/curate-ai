@@ -1,6 +1,6 @@
 import Parser from "rss-parser";
 import type { SourceAdapter, RawContentItem, SourceConfig } from "./types";
-import { stripHtml, extractImageFromContent } from "./rss";
+import { stripHtml, extractImageFromContent, authorFromEntry } from "./rss";
 
 // Reddit 403s the public .json endpoint for unauthenticated/datacenter clients
 // regardless of user-agent, but the per-subreddit Atom feed (/.rss) still
@@ -22,7 +22,10 @@ const MAX_RATE_LIMIT_WAIT_MS = 120_000;
 
 const parser = new Parser();
 
-type FeedEntry = Parser.Item;
+// Parser.Item's typings omit `author`, which rss-parser fills at runtime for
+// Atom entries (flattened from <author><name>) — the byline Reddit's .rss
+// carries, and the field the adapter must read (#30).
+type FeedEntry = Parser.Item & { author?: string };
 
 export const redditAdapter: SourceAdapter = {
   id: "reddit",
@@ -128,13 +131,17 @@ async function waitForRateLimit() {
 
 function toContentItem(entry: FeedEntry, subreddit: string): RawContentItem {
   const content = entry.content || entry.contentSnippet || "";
+  // Reddit's .rss is Atom: rss-parser flattens <author><name> to entry.author
+  // and never fills entry.creator there (an RSS 2.0 shape). Route both shapes
+  // through authorFromEntry so the byline is reduced to text (#30).
+  const author = authorFromEntry({ creator: entry.author || entry.creator });
   return {
     externalId: entry.guid || entry.link!,
     type: "article",
     title: entry.title!,
     summary: stripHtml(content).slice(0, 300),
     url: entry.link!,
-    author: entry.creator || undefined,
+    author,
     thumbnailUrl: extractImageFromContent(content),
     publishedAt: entry.isoDate || entry.pubDate || undefined,
     metadata: {
