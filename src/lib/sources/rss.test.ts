@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { stripHtml, extractImageFromContent, authorFromEntry } from "./rss";
+import {
+  stripHtml,
+  extractImageFromContent,
+  authorFromEntry,
+  textOf,
+  entryToContentItem,
+} from "./rss";
 
 describe("stripHtml", () => {
   it("removes tags and collapses whitespace", () => {
@@ -65,5 +71,109 @@ describe("authorFromEntry", () => {
 
   it("returns undefined when there is no author", () => {
     expect(authorFromEntry({})).toBeUndefined();
+  });
+});
+
+describe("textOf", () => {
+  it("returns a non-empty string unchanged", () => {
+    expect(textOf("guid-1")).toBe("guid-1");
+  });
+
+  it("reduces everything else to undefined without throwing", () => {
+    const attributeOnlyNode = Object.create(null);
+    attributeOnlyNode.$ = { isPermaLink: "false" };
+    expect(textOf(attributeOnlyNode)).toBeUndefined();
+    expect(textOf("")).toBeUndefined();
+    expect(textOf(undefined)).toBeUndefined();
+    expect(textOf(42)).toBeUndefined();
+    expect(textOf(["a"])).toBeUndefined();
+  });
+});
+
+describe("entryToContentItem", () => {
+  // Regression (#31): xml2js 0.5 gives every node a null prototype and
+  // rss-parser only unwraps text nodes, so attribute-only <guid>, a
+  // structured <link>, or an object pubDate survive parsing. The old
+  // truthiness guards passed them through and drizzle's entity-kind check
+  // crashed the whole Source ingest with "Cannot read properties of null
+  // (reading 'constructor')" (#16).
+  it("falls back to the link string when guid is an object", () => {
+    const guid = Object.create(null);
+    guid.$ = { isPermaLink: "false" };
+    const item = entryToContentItem(
+      { guid, title: "Post", link: "https://example.com/a" },
+      "Feed"
+    );
+    expect(item?.externalId).toBe("https://example.com/a");
+    expect(item?.title).toBe("Post");
+    expect(item?.url).toBe("https://example.com/a");
+  });
+
+  it("drops entries whose title or link reduce to no text", () => {
+    const structuredLink = Object.create(null);
+    structuredLink.$ = { href: "https://example.com/a" };
+    const structuredTitle = Object.create(null);
+    structuredTitle.$ = { type: "html" };
+    expect(
+      entryToContentItem({ title: "Post", link: structuredLink }, "Feed")
+    ).toBeUndefined();
+    expect(
+      entryToContentItem({ title: structuredTitle, link: "https://example.com/a" }, "Feed")
+    ).toBeUndefined();
+  });
+
+  it("falls back from an object isoDate to a string pubDate", () => {
+    const isoDate = Object.create(null);
+    isoDate._ = "parsed to an object somehow";
+    const item = entryToContentItem(
+      {
+        title: "Post",
+        link: "https://example.com/a",
+        isoDate,
+        pubDate: "Mon, 16 Dec 2026 00:00:00 GMT",
+      },
+      Object.create(null)
+    );
+    expect(item?.publishedAt).toBe("Mon, 16 Dec 2026 00:00:00 GMT");
+    // Object feed.title reduces to the empty-string default, not an object.
+    expect(item?.metadata.feedTitle).toBe("");
+  });
+
+  it("reduces object content without throwing and keeps string fields intact", () => {
+    const structuredContent = Object.create(null);
+    structuredContent.$ = { type: "html" };
+    structuredContent._ = "<p>never unwrapped</p>";
+    const item = entryToContentItem(
+      { title: "Post", link: "https://example.com/a", content: structuredContent },
+      "Feed"
+    );
+    expect(item?.summary).toBe("");
+    expect(item?.thumbnailUrl).toBeUndefined();
+  });
+
+  it("keeps a normal all-string entry byte-identical", () => {
+    const item = entryToContentItem(
+      {
+        guid: "https://example.com/a",
+        title: "Post",
+        link: "https://example.com/a",
+        contentSnippet: "<p>Hello world</p>",
+        isoDate: "2026-12-16T00:00:00.000Z",
+        creator: "Byline",
+        categories: ["tech"],
+      },
+      "Feed"
+    );
+    expect(item).toEqual({
+      externalId: "https://example.com/a",
+      type: "article",
+      title: "Post",
+      summary: "Hello world",
+      url: "https://example.com/a",
+      author: "Byline",
+      thumbnailUrl: undefined,
+      publishedAt: "2026-12-16T00:00:00.000Z",
+      metadata: { feedTitle: "Feed", categories: ["tech"] },
+    });
   });
 });

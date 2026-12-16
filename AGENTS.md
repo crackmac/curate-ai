@@ -37,6 +37,7 @@ CI (`.github/workflows/`) runs lint → test → build on pushes/PRs to `main`, 
 - **Tests are pure-logic only** (`src/**/*.test.ts`, colocated, node environment): no DB, no network. Don't write tests that hit SQLite or fetch.
 - SQLite via `better-sqlite3` + Drizzle; DB file at `DATABASE_PATH` (default `./curate.db` at repo root — it's a real dev database with data, don't delete or commit changes to it). WAL mode + foreign keys enabled.
 - `sources.category` references `categories.slug` by convention only — no DB FK (SQLite can't add one without a table rebuild); enforce at the API layer.
+- **xml2js 0.5 builds every node with `Object.create(null)` and rss-parser only unwraps text nodes**, so any field parsed from a feed (`guid`, `link`, `title`, `pubDate`, `feed.title`, …) can arrive as a null-prototype object. Never pass parsed fields directly into `db.insert().values()` — drizzle's entity-kind check crashes on null prototypes with the misleading `Cannot read properties of null (reading 'constructor')`, failing the whole Source ingest; reduce to strings first (`textOf`/`authorFromEntry` in `src/lib/sources/rss.ts`, #16/#31).
 
 ## Conventions
 
