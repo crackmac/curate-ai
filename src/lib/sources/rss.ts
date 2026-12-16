@@ -39,7 +39,7 @@ export const rssAdapter: SourceAdapter = {
           300
         ),
         url: entry.link,
-        author: entry.creator || entry["dc:creator"] || undefined,
+        author: authorFromEntry(entry),
         thumbnailUrl: extractImageFromContent(entry.content || ""),
         publishedAt: entry.isoDate || entry.pubDate || undefined,
         metadata: {
@@ -55,6 +55,29 @@ export const rssAdapter: SourceAdapter = {
 
 export function stripHtml(html: string): string {
   return html.replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+}
+
+// Feeds usually carry a text byline (<dc:creator>Author</dc:creator>), but
+// some (Google's cloud blog) use a structured Atom block:
+// <author><name>Author</name><title>…</title></author>. rss-parser maps
+// <author> to entry.creator and only unwraps text nodes, so the structured
+// block stays a nested object. xml2js 0.5 builds every node with
+// Object.create(null), and drizzle's entity-kind check
+// (Object.getPrototypeOf(value).constructor) crashes on null-prototype
+// objects with "Cannot read properties of null (reading 'constructor')",
+// failing the whole Source ingest. Reduce author to plain text here (#16).
+export function authorFromEntry(
+  entry: { creator?: unknown; "dc:creator"?: unknown }
+): string | undefined {
+  for (const raw of [entry.creator, entry["dc:creator"]]) {
+    if (typeof raw === "string" && raw) return raw;
+    if (raw && typeof raw === "object") {
+      const name = (raw as { name?: unknown }).name;
+      const first = Array.isArray(name) ? name[0] : name;
+      if (typeof first === "string" && first) return first;
+    }
+  }
+  return undefined;
 }
 
 export function extractImageFromContent(html: string): string | undefined {
